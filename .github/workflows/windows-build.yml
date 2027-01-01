@@ -9,6 +9,9 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 90
+    env:
+      IS_GITHUB_ACTIONS: 1
+      CHANNEL: dev
     steps:
       - name: Checkout Karefana project
         uses: actions/checkout@v4
@@ -19,36 +22,31 @@ jobs:
           ref: main
           path: upstream
           submodules: recursive
-      - name: Install Flutter
-        uses: subosito/flutter-action@v2
+      - name: Set up Flutter and Windows dependencies
+        uses: ./upstream/.github/actions/setup-flutter
         with:
-          channel: stable
-          flutter-version: "3.50.3"
-          cache: true
-      - name: Prepare Hiddify Windows build and core
-        working-directory: upstream
-        shell: pwsh
-        run: make windows-prepare
+          platform: windows
+          generated-code: false
       - name: Apply Karefana branding
         shell: pwsh
         run: ./branding/apply_branding.ps1 -ProjectPath ./upstream
-      - name: Build Windows release
+      - name: Validate Windows release build
         working-directory: upstream
         shell: pwsh
-        run: make windows-release
-      - name: Collect build outputs
+        run: make windows-validate
+      - name: Package portable build and executable
         shell: pwsh
         run: |
+          $release = "upstream/build/windows/x64/runner/Release"
+          if (!(Test-Path $release)) { throw "Windows Release directory was not created." }
+          $exe = Join-Path $release "KarefanaVPN.exe"
+          if (!(Test-Path $exe)) {
+            Get-ChildItem $release -Filter "*.exe" | Format-Table FullName
+            throw "KarefanaVPN.exe was not created. Check upstream CMake branding integration."
+          }
           New-Item -ItemType Directory -Force -Path out | Out-Null
-          if (Test-Path "upstream/dist") {
-            Copy-Item "upstream/dist/*" out -Recurse -Force
-          }
-          if (Test-Path "upstream/build/windows/x64/runner/Release") {
-            Compress-Archive -Path "upstream/build/windows/x64/runner/Release/*" -DestinationPath "out/KarefanaVPN-Windows-x64-portable.zip" -Force
-          }
-          if (!(Get-ChildItem out -File -Recurse -ErrorAction SilentlyContinue)) {
-            throw "No Windows build artifacts were produced."
-          }
+          Copy-Item $exe "out/KarefanaVPN.exe"
+          Compress-Archive -Path "$release/*" -DestinationPath "out/KarefanaVPN-Windows-x64-portable.zip" -Force
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
