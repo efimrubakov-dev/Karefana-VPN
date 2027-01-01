@@ -28,6 +28,13 @@ jobs:
           repository: hiddify/hiddify-app
           ref: main
           path: upstream
+          submodules: false
+      - name: Checkout Hiddify core and its public submodules
+        uses: actions/checkout@v4
+        with:
+          repository: hiddify/hiddify-core
+          ref: main
+          path: upstream/hiddify-core
           submodules: recursive
       - name: Set up Flutter and Windows dependencies
         uses: ./upstream/.github/actions/setup-flutter
