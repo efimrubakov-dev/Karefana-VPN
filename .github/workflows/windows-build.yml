@@ -1,0 +1,57 @@
+name: Karefana VPN Windows build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "branding/**"
+      - ".github/workflows/windows-build.yml"
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Karefana project
+        uses: actions/checkout@v4
+      - name: Checkout Hiddify upstream
+        uses: actions/checkout@v4
+        with:
+          repository: hiddify/hiddify-app
+          ref: main
+          path: upstream
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.38.5"
+          cache: true
+      - name: Apply Karefana branding
+        shell: pwsh
+        run: ./branding/apply_branding.ps1 -ProjectPath ./upstream
+      - name: Prepare Windows dependencies
+        working-directory: upstream
+        shell: pwsh
+        run: |
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+          dart run slang
+      - name: Build Windows release
+        working-directory: upstream
+        run: flutter build windows --release
+      - name: Package portable app
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Compress-Archive -Path upstream/build/windows/x64/runner/Release/* -DestinationPath out/KarefanaVPN-Windows-x64.zip -Force
+          if (!(Test-Path "upstream/build/windows/x64/runner/Release/KarefanaVPN.exe")) {
+            throw "KarefanaVPN.exe was not produced. Check the branding/build logs."
+          }
+          Copy-Item "upstream/build/windows/x64/runner/Release/KarefanaVPN.exe" "out/KarefanaVPN.exe"
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: KarefanaVPN-Windows-x64
+          path: out/*
+          if-no-files-found: error
+          retention-days: 14
